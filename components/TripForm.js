@@ -83,7 +83,14 @@ export default function TripForm() {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to generate trip');
+        let errorMsg = 'Failed to generate trip';
+        try {
+          const errorData = await res.json();
+          errorMsg = errorData.error || errorMsg;
+        } catch (e) {
+          // ignore JSON parse error
+        }
+        throw new Error(errorMsg);
       }
 
       const data = await res.json();
