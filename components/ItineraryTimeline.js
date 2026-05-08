@@ -31,16 +31,25 @@ export default function ItineraryTimeline({ itinerary, activeDay, setActiveDay, 
 
   if (!itinerary || !itinerary.days) return null;
 
+  // Detect user's preferred language from browser
+  const getUserLanguage = () => {
+    const lang = navigator.language || navigator.userLanguage || 'hi';
+    return lang.split('-')[0]; // 'en-US' → 'en', 'hi-IN' → 'hi'
+  };
+
   const handleTranslate = async (activity) => {
-    if (translations[activity.id]) return; // Already translated
+    if (translations[activity.id]) return;
     setTranslatingId(activity.id);
     try {
+      const userLang = getUserLanguage();
+      const textToTranslate = `${activity.name}. ${activity.description}. ${activity.tips || ''}`;
+      
       const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: `${activity.name}. ${activity.description}. ${activity.tips || ''}`,
-          targetLanguage: 'en',
+          text: textToTranslate,
+          targetLanguage: userLang, // Translate to user's language (e.g., 'hi' for Hindi)
         }),
       });
       const data = await res.json();

@@ -1,14 +1,40 @@
 .container {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
 }
 
 .sync_btn {
-  width: 100%;
+  white-space: nowrap;
+  font-size: 0.8rem;
 }
 
 .error {
   font-size: 0.75rem;
   color: var(--error);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.progress {
+  font-size: 0.75rem;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.reauth_btn {
+  background: none;
+  border: 1px solid var(--error);
+  color: var(--error);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.7rem;
+  transition: all 200ms ease;
+}
+
+.reauth_btn:hover {
+  background: var(--error);
+  color: white;
 }

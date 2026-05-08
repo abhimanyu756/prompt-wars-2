@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Loader } from '@googlemaps/js-api-loader';
 import styles from './MapDashboard.module.css';
 
 const CATEGORY_COLORS = {
@@ -15,71 +14,94 @@ const CATEGORY_COLORS = {
   default: '#3b82f6',
 };
 
+// Singleton: load Google Maps script + libraries only once
+let initPromise = null;
+
+function loadGoogleMaps(apiKey) {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    // Inject the script if not already present
+    if (!window.google?.maps) {
+      await new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[src*="maps.googleapis.com"]');
+        if (existing) {
+          if (window.google?.maps) { resolve(); return; }
+          existing.addEventListener('load', resolve);
+          existing.addEventListener('error', reject);
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&v=weekly`;
+        script.async = true;
+        script.defer = true;
+        script.onload = resolve;
+        script.onerror = (e) => { initPromise = null; reject(e); };
+        document.head.appendChild(script);
+      });
+    }
+
+    // Import required libraries
+    const { Map } = await google.maps.importLibrary('maps');
+    const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+    return { Map, AdvancedMarkerElement };
+  })();
+
+  return initPromise;
+}
+
 export default function MapDashboard({ itinerary, activeDay, selectedActivity }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersRef = useRef([]);
+  const [mapsLoaded, setMapsLoaded] = useState(false);
+  const [mapError, setMapError] = useState(false);
   const [streetViewVisible, setStreetViewVisible] = useState(false);
   const [streetViewActivity, setStreetViewActivity] = useState(null);
   const streetViewRef = useRef(null);
+  const libsRef = useRef(null);
 
-  // Initialize Google Maps
   useEffect(() => {
     const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-    if (!apiKey || !mapRef.current) return;
+    if (!apiKey || !mapRef.current || mapInstanceRef.current) return;
 
-    const loader = new Loader({
-      apiKey,
-      version: 'weekly',
-      libraries: ['marker', 'streetView'],
-    });
-
-    loader.importLibrary('maps').then(async ({ Map }) => {
-      const { AdvancedMarkerElement } = await loader.importLibrary('marker');
-
-      const map = new Map(mapRef.current, {
-        center: { lat: 20, lng: 0 },
-        zoom: 2,
-        mapId: 'omnitrip_map',
-        disableDefaultUI: false,
-        zoomControl: true,
-        mapTypeControl: false,
-        streetViewControl: true,
-        fullscreenControl: true,
-        gestureHandling: 'greedy',
-        styles: [
-          {
-            featureType: 'water',
-            elementType: 'geometry',
-            stylers: [{ color: '#dbeafe' }],
-          },
-          {
-            featureType: 'landscape',
-            elementType: 'geometry',
-            stylers: [{ color: '#f1f5f9' }],
-          },
-        ],
+    loadGoogleMaps(apiKey)
+      .then(({ Map, AdvancedMarkerElement }) => {
+        libsRef.current = { Map, AdvancedMarkerElement };
+        const map = new Map(mapRef.current, {
+          center: { lat: 20, lng: 0 },
+          zoom: 2,
+          mapId: 'DEMO_MAP_ID',
+          disableDefaultUI: false,
+          zoomControl: true,
+          mapTypeControl: false,
+          streetViewControl: true,
+          fullscreenControl: true,
+          gestureHandling: 'greedy',
+        });
+        mapInstanceRef.current = map;
+        setMapsLoaded(true);
+        console.log('Google Maps initialized successfully');
+      })
+      .catch((err) => {
+        console.error('Failed to load Google Maps:', err);
+        setMapError(true);
       });
-
-      mapInstanceRef.current = map;
-      window._gMapInstance = map;
-      window._AdvancedMarkerElement = AdvancedMarkerElement;
-    });
   }, []);
 
-  // Update markers when day changes
   useEffect(() => {
-    if (!mapInstanceRef.current || !itinerary?.days?.[activeDay]) return;
+    if (!mapsLoaded || !mapInstanceRef.current || !itinerary?.days?.[activeDay]) return;
 
     const map = mapInstanceRef.current;
-    const AdvancedMarkerElement = window._AdvancedMarkerElement;
+    const { AdvancedMarkerElement } = libsRef.current || {};
 
-    // Clear existing markers
-    markersRef.current.forEach((m) => (m.map = null));
+    markersRef.current.forEach((m) => {
+      try { m.map = null; } catch { /* ignore */ }
+    });
     markersRef.current = [];
 
     const activities = itinerary.days[activeDay].activities;
-    if (!activities.length) return;
+    if (!activities || !activities.length) return;
 
     const bounds = new google.maps.LatLngBounds();
 
@@ -89,25 +111,13 @@ export default function MapDashboard({ itinerary, activeDay, selectedActivity })
       const position = { lat: activity.lat, lng: activity.lng };
       bounds.extend(position);
 
-      // Create custom marker element
       const markerEl = document.createElement('div');
-      markerEl.className = 'omnitrip-marker';
+      const color = CATEGORY_COLORS[activity.category] || CATEGORY_COLORS.default;
       markerEl.innerHTML = `
-        <div style="
-          display: flex; align-items: center; gap: 4px;
-          background: ${CATEGORY_COLORS[activity.category] || CATEGORY_COLORS.default};
-          color: white; padding: 6px 10px; border-radius: 20px;
-          font-size: 12px; font-weight: 600; font-family: Inter, sans-serif;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-          cursor: pointer; white-space: nowrap;
-          transform: translateY(0); transition: transform 200ms ease;
-        " onmouseover="this.style.transform='translateY(-4px) scale(1.05)'"
-          onmouseout="this.style.transform='translateY(0) scale(1)'"
-        >
-          <span style="font-size: 14px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.3); border-radius: 50%;">${index + 1}</span>
-          ${activity.name.length > 20 ? activity.name.slice(0, 20) + '…' : activity.name}
-        </div>
-      `;
+        <div style="display:flex;align-items:center;gap:4px;background:${color};color:white;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:600;font-family:Inter,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,0.15);cursor:pointer;white-space:nowrap;">
+          <span style="width:20px;height:20px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.3);border-radius:50%;">${index + 1}</span>
+          ${activity.name.length > 18 ? activity.name.slice(0, 18) + '…' : activity.name}
+        </div>`;
 
       if (AdvancedMarkerElement) {
         const marker = new AdvancedMarkerElement({
@@ -117,19 +127,25 @@ export default function MapDashboard({ itinerary, activeDay, selectedActivity })
           title: activity.name,
         });
 
-        marker.addListener('click', () => {
+        marker.addEventListener('gmp-click', () => {
           setStreetViewActivity(activity);
           setStreetViewVisible(true);
         });
 
         markersRef.current.push(marker);
+      } else {
+        const marker = new google.maps.Marker({ map, position, title: activity.name, label: `${index + 1}` });
+        marker.addListener('click', () => {
+          setStreetViewActivity(activity);
+          setStreetViewVisible(true);
+        });
+        markersRef.current.push(marker);
       }
     });
 
     map.fitBounds(bounds, { padding: 60 });
-  }, [itinerary, activeDay]);
+  }, [itinerary, activeDay, mapsLoaded]);
 
-  // Pan to selected activity
   useEffect(() => {
     if (!mapInstanceRef.current || !selectedActivity?.lat) return;
     mapInstanceRef.current.panTo({ lat: selectedActivity.lat, lng: selectedActivity.lng });
@@ -138,35 +154,29 @@ export default function MapDashboard({ itinerary, activeDay, selectedActivity })
     setStreetViewVisible(true);
   }, [selectedActivity]);
 
-  // Street View
   useEffect(() => {
-    if (!streetViewVisible || !streetViewActivity || !streetViewRef.current) return;
-
-    const panorama = new google.maps.StreetViewPanorama(streetViewRef.current, {
+    if (!streetViewVisible || !streetViewActivity || !streetViewRef.current || !mapsLoaded) return;
+    new google.maps.StreetViewPanorama(streetViewRef.current, {
       position: { lat: streetViewActivity.lat, lng: streetViewActivity.lng },
       pov: { heading: 165, pitch: 0 },
       zoom: 1,
-      addressControl: false,
-      showRoadLabels: false,
     });
-  }, [streetViewVisible, streetViewActivity]);
+  }, [streetViewVisible, streetViewActivity, mapsLoaded]);
 
   return (
     <div className={styles.map_container}>
+      {mapError && (
+        <div style={{ padding: '20px', textAlign: 'center', color: '#ef4444', fontSize: '14px' }}>
+          ⚠️ Map failed to load. Check that billing is enabled on your GCP project.
+        </div>
+      )}
       <div ref={mapRef} className={styles.map} id="omnitrip-map" aria-label="Trip itinerary map" />
 
-      {/* Street View Panel */}
       {streetViewVisible && streetViewActivity && (
         <div className={styles.streetview_panel}>
           <div className={styles.streetview_header}>
             <h4>{streetViewActivity.name}</h4>
-            <button
-              onClick={() => setStreetViewVisible(false)}
-              className={styles.close_btn}
-              aria-label="Close Street View"
-            >
-              ✕
-            </button>
+            <button onClick={() => setStreetViewVisible(false)} className={styles.close_btn} aria-label="Close Street View">✕</button>
           </div>
           <div ref={streetViewRef} className={styles.streetview} />
         </div>

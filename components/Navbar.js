@@ -20,6 +20,7 @@ export default function Navbar() {
         <div className={styles.nav_links}>
           <a href="/" className={styles.link}>Home</a>
           <a href="/plan" className={styles.link}>Plan Trip</a>
+          <a href="/trips" className={styles.link}>My Trips</a>
         </div>
 
         <div className={styles.actions}>
