@@ -54,6 +54,11 @@ export default function TripForm() {
       return;
     }
 
+    if (prompt.length > 600) {
+      setError('Prompt is too long. Please keep it under 600 characters to save AI tokens.');
+      return;
+    }
+
     if (!user) {
       try {
         await loginWithGoogle();
@@ -130,6 +135,7 @@ export default function TripForm() {
         <div className={styles.upload_area}>
           {imagePreview ? (
             <div className={styles.preview_container}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={imagePreview} alt="Inspiration preview" className={styles.preview_img} />
               <button
                 type="button"

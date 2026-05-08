@@ -47,6 +47,7 @@ export default function PlanPage() {
       setSaved(true);
     } catch (err) {
       console.error('Save error:', err);
+      alert(`Failed to save trip: ${err.message}. (Check Firebase Firestore security rules)`);
     }
   };
 
@@ -73,6 +74,25 @@ export default function PlanPage() {
             ← New Trip
           </button>
           <h2 className={styles.plan_title}>{itinerary.tripTitle}</h2>
+          <button
+            onClick={async () => {
+              try {
+                const res = await fetch(`/api/youtube?destination=${encodeURIComponent(itinerary.destination)}`);
+                const data = await res.json();
+                if (data.videoId) {
+                  window.open(`https://www.youtube.com/watch?v=${data.videoId}`, '_blank');
+                } else {
+                  alert('Make sure YouTube Data API v3 is enabled in Google Cloud Console!');
+                }
+              } catch (e) {
+                alert('Failed to fetch vlog.');
+              }
+            }}
+            className="btn btn-ghost btn-sm"
+            aria-label="Watch a travel vlog for this destination on YouTube"
+          >
+            📺 Watch Vlog
+          </button>
         </div>
         <div className={styles.action_right}>
           <button onClick={() => setDetourOpen(true)} className="btn btn-secondary btn-sm" id="detour-btn">

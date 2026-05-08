@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import styles from './ItineraryTimeline.module.css';
 
 const CATEGORY_ICONS = {
@@ -29,7 +29,8 @@ export default function ItineraryTimeline({ itinerary, activeDay, setActiveDay, 
   const [translatingId, setTranslatingId] = useState(null);
   const [translations, setTranslations] = useState({});
 
-  if (!itinerary || !itinerary.days) return null;
+  const [playingId, setPlayingId] = useState(null);
+  const audioRef = useRef(null);
 
   // Detect user's preferred language from browser
   const getUserLanguage = () => {
@@ -49,7 +50,7 @@ export default function ItineraryTimeline({ itinerary, activeDay, setActiveDay, 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: textToTranslate,
-          targetLanguage: userLang, // Translate to user's language (e.g., 'hi' for Hindi)
+          targetLanguage: userLang, // Translate to user's language
         }),
       });
       const data = await res.json();
@@ -61,6 +62,50 @@ export default function ItineraryTimeline({ itinerary, activeDay, setActiveDay, 
       console.error('Translation error:', err);
     } finally {
       setTranslatingId(null);
+    }
+  };
+
+  const handleSpeak = async (activity) => {
+    if (playingId === activity.id) {
+      // If currently playing this activity, stop it
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      setPlayingId(null);
+      return;
+    }
+
+    setPlayingId(activity.id);
+    try {
+      // Use translated text if available, otherwise original
+      const textToSpeak = translations[activity.id] || `${activity.name}. ${activity.description}`;
+      const langCode = translations[activity.id] ? getUserLanguage() : 'en';
+
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: textToSpeak,
+          languageCode: langCode,
+        }),
+      });
+
+      if (!res.ok) throw new Error('Failed to fetch audio');
+
+      const data = await res.json();
+      if (data.audioContent) {
+        const audioSrc = `data:audio/mp3;base64,${data.audioContent}`;
+        if (audioRef.current) {
+          audioRef.current.pause();
+        }
+        audioRef.current = new Audio(audioSrc);
+        audioRef.current.play();
+        audioRef.current.onended = () => setPlayingId(null);
+      }
+    } catch (err) {
+      console.error('TTS error:', err);
+      setPlayingId(null);
     }
   };
 
@@ -161,6 +206,16 @@ export default function ItineraryTimeline({ itinerary, activeDay, setActiveDay, 
                   ) : (
                     '🌐 Translate'
                   )}
+                </button>
+                <button
+                  className={styles.action_btn}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSpeak(activity);
+                  }}
+                  aria-label={playingId === activity.id ? "Stop reading" : "Listen to description"}
+                >
+                  {playingId === activity.id ? '⏹️ Stop' : '🔊 Listen'}
                 </button>
                 <button
                   className={styles.action_btn}
